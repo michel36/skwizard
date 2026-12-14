@@ -22,7 +22,7 @@ final class Classifier
     private const MAILBOX_GONE = '/(user|recipient|mailbox|address|account) unknown|unknown (user|recipient|mailbox|address|account)|no such user|no such (mailbox|recipient)|mailbox (unavailable|not found|does not exist)|does not exist|address rejected|invalid (recipient|mailbox|address)|recipient not found|account (disabled|has been disabled)/i';
 
     /** Sender-side or relay problems: the recipient address itself may be fine. */
-    private const NOT_RECIPIENT = '/\bsender\b|relay(ing)? (access )?(denied|not permitted)|(not permitted|unable) to relay/i';
+    private const NOT_RECIPIENT = '/\bsender\b|relay(ing)? (access )?(is )?(denied|refused|prohibited|disabled|not (allowed|permitted|authori[sz]ed))|(not (allowed|permitted|authori[sz]ed)|unable|cannot|can.t) to relay|(do|does) not relay/i';
 
     public static function classify(int $code, string $message, bool $recipientStage = false): string
     {
