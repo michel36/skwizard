@@ -147,7 +147,7 @@ try {
     if ($dryRun) {
         echo 'Preview: ' . WorkerPool::previewPath($logDir, $campaign) . "\n";
     }
-    exit($r['failed'] > 0 ? 2 : 0);
+    exit($done < count($recipients) ? 3 : ($r['failed'] > 0 ? 2 : 0));
 } catch (\Throwable $e) {
     $writeStatus(['state' => 'error', 'error' => $e->getMessage(), 'finished_at' => time()]);
     fwrite(STDERR, 'Error: ' . $e->getMessage() . "\n");
