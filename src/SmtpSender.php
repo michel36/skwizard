@@ -159,7 +159,7 @@ final class SmtpSender
         $vars = $recipient;
         $vars['campaign'] = $this->campaign;
         $vars['email_b64'] = Unsubscribe::encodeEmail($recipient['email']);
-        $vars['token'] = Unsubscribe::token($recipient['email'], (string) ($this->cfg['app_key'] ?? ''));
+        $vars['unsubscribe_token'] = Unsubscribe::token($recipient['email'], (string) ($this->cfg['app_key'] ?? ''));
         $url = $this->cfg['unsubscribe']['url'] ?? '';
         $vars['unsubscribe_url'] = $url !== '' ? Template::render($url, array_map('rawurlencode', $vars)) : '';
         return $vars;

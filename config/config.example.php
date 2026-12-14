@@ -27,7 +27,7 @@ return [
     ],
 
     // Required by Gmail/Yahoo for bulk senders (RFC 8058 one-click).
-    // Placeholders: {{email}}, {{email_b64}}, {{campaign}} and any CSV column.
+    // Placeholders: {{email}}, {{email_b64}}, {{unsubscribe_token}}, {{campaign}} and any CSV column.
     'unsubscribe' => [
         'url'    => 'https://example.com/unsubscribe?e={{email_b64}}&c={{campaign}}',
         'mailto' => 'unsubscribe@example.com',
