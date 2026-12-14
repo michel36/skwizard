@@ -24,8 +24,11 @@ final class WorkerPool
     ) {
     }
 
-    /** @return array{sent:int, failed:int, elapsed:float} */
-    public function run(array $recipients, int $workers): array
+    /**
+     * @param (callable(array{sent:int, failed:int}, int): void)|null $onProgress called ~10x/s in the parent
+     * @return array{sent:int, failed:int, elapsed:float}
+     */
+    public function run(array $recipients, int $workers, ?callable $onProgress = null): array
     {
         $total = count($recipients);
         $workers = max(1, min($workers, $total));
@@ -82,6 +85,9 @@ final class WorkerPool
             }
             $this->collect($logFiles, $offsets, $counts);
             $this->progress($counts, $total, $start);
+            if ($onProgress) {
+                $onProgress($counts, $total);
+            }
             if ($pids) {
                 usleep(100_000);
             }
@@ -100,7 +106,7 @@ final class WorkerPool
         $s = $this->cfg['sending'];
         $interval = $s['rate_per_worker'] > 0 ? 1.0 / $s['rate_per_worker'] : 0.0;
         $log = fopen($this->logPath($id), 'ab');
-        $preview = $this->dryRun ? dirname($this->logDir) . "/var/preview-{$this->campaign}.eml" : null;
+        $preview = $this->dryRun ? self::previewPath($this->logDir, $this->campaign) : null;
 
         $sender = new SmtpSender($this->cfg, $server, $this->template, $this->campaign);
         $next = microtime(true);
@@ -198,6 +204,11 @@ final class WorkerPool
             $c['failed'],
             $done / $elapsed
         );
+    }
+
+    public static function previewPath(string $logDir, string $campaign): string
+    {
+        return "{$logDir}/preview-{$campaign}.eml";
     }
 
     private function logPath(int $worker): string

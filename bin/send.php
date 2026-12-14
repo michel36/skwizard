@@ -10,17 +10,18 @@ use SkWizard\WorkerPool;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
-$opts = getopt('', ['list:', 'template:', 'campaign:', 'config:', 'workers:', 'rate:', 'subject:', 'dry-run', 'yes', 'help']);
-if (isset($opts['help']) || empty($opts['list']) || empty($opts['template'])) {
+$opts = getopt('', ['list:', 'template:', 'campaign:', 'campaign-dir:', 'config:', 'workers:', 'rate:', 'subject:', 'dry-run', 'yes', 'help']);
+if (isset($opts['help']) || (empty($opts['campaign-dir']) && (empty($opts['list']) || empty($opts['template'])))) {
     fwrite(STDERR, <<<TXT
 Usage: php bin/send.php --list=lists/file.csv --template=templates/welcome [options]
+       php bin/send.php --campaign-dir=storage/campaigns/<id>   (used by the web panel)
 
   --campaign=NAME   Campaign id (used for logs + resume). Default: <template>-<date>
   --workers=N       Parallel processes (overrides config)
   --rate=N          Messages/second per worker, 0 = unlimited (overrides config)
   --subject=TEXT    Override template subject
   --config=PATH     Config file (default config/config.php)
-  --dry-run         Build every message but do not send; writes var/preview-<campaign>.eml
+  --dry-run         Build every message but do not send; writes logs/preview-<campaign>.eml
   --yes             Do not ask for confirmation
 
 Re-running with the same --campaign skips recipients already sent.
@@ -30,8 +31,44 @@ TXT);
 }
 
 $root = dirname(__DIR__);
+$campaignDir = isset($opts['campaign-dir']) ? rtrim($opts['campaign-dir'], '/') : null;
+$status = [];
+$writeStatus = static function (array $patch) use (&$status, $campaignDir): void {
+    if ($campaignDir === null) {
+        return;
+    }
+    $status = array_merge($status, $patch, ['updated_at' => time()]);
+    $tmp = "{$campaignDir}/status.json.tmp";
+    file_put_contents($tmp, json_encode($status, JSON_PRETTY_PRINT));
+    rename($tmp, "{$campaignDir}/status.json");
+};
+
 try {
     $cfg = Config::load($opts['config'] ?? "{$root}/config/config.php");
+
+    if ($campaignDir !== null) {
+        $meta = json_decode((string) @file_get_contents("{$campaignDir}/meta.json"), true);
+        if (!is_array($meta)) {
+            throw new \RuntimeException("Invalid campaign dir: {$campaignDir}");
+        }
+        $opts['list'] = "{$campaignDir}/list.csv";
+        $opts['template'] = "{$campaignDir}/template";
+        $opts['campaign'] = $meta['id'];
+        $opts['workers'] ??= $meta['workers'] ?? null;
+        $opts['rate'] ??= $meta['rate'] ?? null;
+        $opts['yes'] = false;
+        if (!empty($meta['dry_run'])) {
+            $opts['dry-run'] = false;
+        }
+        $logDir = "{$campaignDir}/logs";
+        $writeStatus(['state' => 'running', 'pid' => getmypid(), 'started_at' => time(), 'finished_at' => null, 'error' => null]);
+    } else {
+        $logDir = "{$root}/logs";
+    }
+    if (!is_dir($logDir)) {
+        mkdir($logDir, 0775, true);
+    }
+
     if (isset($opts['workers'])) {
         $cfg['sending']['workers'] = max(1, (int) $opts['workers']);
     }
@@ -46,7 +83,6 @@ try {
 
     $campaign = $opts['campaign'] ?? basename(rtrim($opts['template'], '/')) . '-' . date('Ymd');
     $campaign = preg_replace('/[^A-Za-z0-9_.-]/', '-', $campaign);
-    $logDir = "{$root}/logs";
     $dryRun = isset($opts['dry-run']);
 
     $suppressed = RecipientList::loadEmailSet($cfg['suppression_file'] ?? null);
@@ -64,9 +100,11 @@ try {
         $s['rate_per_worker'] > 0 ? $s['rate_per_worker'] : 'unlimited',
         count($cfg['smtp'])
     );
+    $writeStatus(['stats' => $stats, 'total' => $stats['queued'], 'sent' => 0, 'failed' => 0, 'dry_run' => $dryRun]);
 
     if (!$recipients) {
         echo "Nothing to send.\n";
+        $writeStatus(['state' => 'done', 'finished_at' => time()]);
         exit(0);
     }
     if (!$dryRun && !isset($opts['yes'])) {
@@ -77,18 +115,35 @@ try {
         }
     }
 
-    $pool = new WorkerPool($cfg, $template, $campaign, $logDir, $dryRun);
-    $r = $pool->run($recipients, (int) $s['workers']);
+    $lastWrite = 0.0;
+    $onProgress = static function (array $c, int $total) use (&$lastWrite, $writeStatus): void {
+        if (microtime(true) - $lastWrite >= 0.5) {
+            $lastWrite = microtime(true);
+            $writeStatus(['sent' => $c['sent'], 'failed' => $c['failed']]);
+        }
+    };
 
+    $pool = new WorkerPool($cfg, $template, $campaign, $logDir, $dryRun);
+    $r = $pool->run($recipients, (int) $s['workers'], $onProgress);
+
+    $done = $r['sent'] + $r['failed'];
+    $writeStatus([
+        'state' => $done < count($recipients) ? 'stopped' : 'done',
+        'sent' => $r['sent'],
+        'failed' => $r['failed'],
+        'finished_at' => time(),
+        'elapsed' => round($r['elapsed'], 2),
+    ]);
     printf(
-        "Done: %d ok, %d failed in %.1fs (%.1f msg/s). Logs: logs/%s.w*.jsonl\n",
-        $r['sent'], $r['failed'], $r['elapsed'], ($r['sent'] + $r['failed']) / max(0.001, $r['elapsed']), $campaign
+        "Done: %d ok, %d failed in %.1fs (%.1f msg/s). Logs: %s/%s.w*.jsonl\n",
+        $r['sent'], $r['failed'], $r['elapsed'], $done / max(0.001, $r['elapsed']), $logDir, $campaign
     );
     if ($dryRun) {
-        echo "Preview: var/preview-{$campaign}.eml\n";
+        echo 'Preview: ' . WorkerPool::previewPath($logDir, $campaign) . "\n";
     }
     exit($r['failed'] > 0 ? 2 : 0);
 } catch (\Throwable $e) {
+    $writeStatus(['state' => 'error', 'error' => $e->getMessage(), 'finished_at' => time()]);
     fwrite(STDERR, 'Error: ' . $e->getMessage() . "\n");
     exit(1);
 }
