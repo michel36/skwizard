@@ -6,6 +6,28 @@ Unicode true
   !define VERSION "1.0.0"
 !endif
 !define APP "SK-Wizard"
+!macro REMOVE_APP_FILES
+  !define /redef _D "$INSTDIR"
+  RMDir /r "${_D}\bin"
+  RMDir /r "${_D}\locales"
+  RMDir /r "${_D}\php"
+  RMDir /r "${_D}\src"
+  RMDir /r "${_D}\templates"
+  RMDir /r "${_D}\vendor"
+  RMDir /r "${_D}\www"
+  RMDir /r "${_D}\webcache"
+  Delete "${_D}\SK-Wizard.exe"
+  Delete "${_D}\README.txt"
+  Delete "${_D}\settings.json"
+  Delete "${_D}\skwizard.ico"
+  Delete "${_D}\debug.log"
+  Delete "${_D}\*.pak"
+  Delete "${_D}\*.dll"
+  Delete "${_D}\*.bin"
+  Delete "${_D}\icudtl.dat"
+  Delete "${_D}\vk_swiftshader_icd.json"
+!macroend
+
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 
 Name "${APP}"
@@ -64,7 +86,10 @@ SectionEnd
 
 Section "Uninstall"
   nsExec::Exec 'taskkill /IM SK-Wizard.exe /F'
-  RMDir /r "$INSTDIR"
+  ; Remove only what the installer wrote, in case it was installed into a folder with other files.
+  !insertmacro REMOVE_APP_FILES
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
   Delete "$DESKTOP\${APP}.lnk"
   RMDir /r "$SMPROGRAMS\${APP}"
   DeleteRegKey HKCU "${UNINST_KEY}"
