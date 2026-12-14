@@ -150,6 +150,9 @@ final class WorkerPool
                     usleep((int) ($wait * 1_000_000));
                 }
                 $next = max($next + $interval, microtime(true));
+                if ($this->stop) {
+                    break;
+                }
             }
 
             $t0 = microtime(true);
@@ -176,6 +179,9 @@ final class WorkerPool
                     }
                     $delay = $s['retry_base_delay'] * (2 ** ($attempt - 1));
                     usleep((int) (($delay + mt_rand(0, 1000) / 1000) * 1_000_000));
+                    if ($this->stop) {
+                        break;
+                    }
                 }
             }
 
