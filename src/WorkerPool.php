@@ -243,7 +243,12 @@ final class WorkerPool
     public static function sentEmails(string $logDir, string $campaign): array
     {
         $sent = [];
-        foreach (glob("{$logDir}/{$campaign}.w*.jsonl") ?: [] as $file) {
+        $prefix = "{$campaign}.w";
+        foreach (is_dir($logDir) ? scandir($logDir) : [] as $name) {
+            if (!str_starts_with($name, $prefix) || !str_ends_with($name, '.jsonl')) {
+                continue;
+            }
+            $file = "{$logDir}/{$name}";
             foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
                 $rec = json_decode($line, true);
                 if (($rec['status'] ?? '') === 'sent') {
