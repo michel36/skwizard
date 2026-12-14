@@ -1,0 +1,11 @@
+/vendor/
+/config/config.php
+/config/*.private
+/config/*.pem
+/logs/*
+!/logs/.gitkeep
+/var/*
+!/var/.gitkeep
+/lists/*
+!/lists/sample.csv
+!/lists/suppression.example.txt
