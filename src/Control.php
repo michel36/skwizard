@@ -32,6 +32,7 @@ final class Control
 
     public static function paused(string $dir): bool
     {
+        clearstatcache(false, "{$dir}/paused.flag");
         return is_file("{$dir}/paused.flag");
     }
 
@@ -42,6 +43,7 @@ final class Control
 
     public static function stopped(string $dir): bool
     {
+        clearstatcache(false, "{$dir}/stop.flag");
         return is_file("{$dir}/stop.flag");
     }
 
