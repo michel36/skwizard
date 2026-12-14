@@ -138,9 +138,11 @@ final class Queue
                     }
                 }
                 $id = $smtps[$pos]['id'];
-                $usage[$id]['first_day'] ??= $today;
-                $usage[$id]['days'][$today] = ($usage[$id]['days'][$today] ?? 0) + count($items);
-                $usage[$id]['days'] = array_slice($usage[$id]['days'], -self::USAGE_DAYS, null, true);
+                if (empty($job['dry_run'])) {
+                    $usage[$id]['first_day'] ??= $today;
+                    $usage[$id]['days'][$today] = ($usage[$id]['days'][$today] ?? 0) + count($items);
+                    $usage[$id]['days'] = array_slice($usage[$id]['days'], -self::USAGE_DAYS, null, true);
+                }
                 $st['inflight']++;
                 $st['note'] = '';
                 return ['type' => 'work', 'smtp' => $pos, 'items' => $items, 'start' => $start, 'interval' => $interval];
@@ -159,6 +161,8 @@ final class Queue
             $st['inflight'] = max(0, $st['inflight'] - 1);
             if ($r['requeue']) {
                 $st['requeue'] = array_merge($r['requeue'], $st['requeue']);
+            }
+            if ($r['requeue'] && empty($job['dry_run'])) {
                 $id = $job['settings']['smtps'][$smtp]['id'] ?? 'dry-run';
                 JsonFile::update(Paths::data() . '/usage.json', static function (array &$u) use ($id, $r): void {
                     $today = date('Y-m-d');
