@@ -51,7 +51,7 @@ final class Classifier
         if (preg_match(self::NOT_RECIPIENT, $text)) {
             return false;
         }
-        if (preg_match('/(?<![\d.])5\.(\d)\.(\d{1,3})(?![\d.])/', $message, $m)) {
+        if (preg_match('/(?<![\d.])5\.(\d)\.(\d{1,3})(?![\d.])/', $text, $m)) {
             return ($m[1] === '1' && !in_array($m[2], ['7', '8'], true)) || "{$m[1]}.{$m[2]}" === '2.1';
         }
         return (bool) preg_match(self::MAILBOX_GONE, $text);
