@@ -3,18 +3,23 @@
 
 declare(strict_types=1);
 
-use SkWizard\Config;
+// Tests every SMTP server saved in the desktop app. Usage: php bin/test-smtp.php [--to=you@example.com]
+
+use SkWizard\Settings;
 use SkWizard\SmtpTester;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
-$opts = getopt('', ['config:', 'to:']);
-$cfg = Config::load($opts['config'] ?? dirname(__DIR__) . '/config/config.php');
-$ok = true;
-foreach ($cfg['smtp'] as $i => $s) {
-    $label = "#{$i} {$s['host']}:{$s['port']} ({$s['encryption']})";
-    $err = SmtpTester::test($s, $cfg['from'], $opts['to'] ?? null, $cfg['return_path'] ?? null);
-    $ok = $ok && $err === null;
-    echo $err === null ? "[OK]   {$label}" . (!empty($opts['to']) ? " test message sent to {$opts['to']}" : ' connected') . "\n" : "[FAIL] {$label}: {$err}\n";
+$opts = getopt('', ['to:']);
+$s = Settings::load();
+if (!$s['smtps']) {
+    fwrite(STDERR, "No SMTP servers saved. Add them in the SK-Wizard app first.\n");
+    exit(1);
 }
-exit($ok ? 0 : 1);
+$failed = 0;
+foreach ($s['smtps'] as $server) {
+    $err = SmtpTester::test($server, ['email' => $s['sender']['email'], 'name' => $s['sender']['name']], $opts['to'] ?? null, $s['sender']['return_path'] ?: null);
+    printf("%-30s %s\n", "{$server['label']} ({$server['host']}:{$server['port']})", $err === null ? 'OK' : "FAILED: {$err}");
+    $failed += $err !== null ? 1 : 0;
+}
+exit($failed ? 1 : 0);
