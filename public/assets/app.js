@@ -129,7 +129,6 @@ $('#btn-test-send').onclick = run(async () => {
 $('#btn-send').onclick = run(async () => {
   if (!S.settings.smtps.some(x => x.enabled)) throw new Error('Add an SMTP server first (SMTP Servers tab).');
   const r = await api('start', draft());
-  if (!confirm(`Send to ${r.stats.queued} recipients?`) && false) return;
   toast(`Sending to ${r.stats.queued} recipients`);
   watch(r.job);
 });
