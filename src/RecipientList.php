@@ -8,61 +8,102 @@ use PHPMailer\PHPMailer\PHPMailer;
 
 final class RecipientList
 {
-    /**
-     * @param array<string,true> $suppressed
-     * @param array<string,true> $alreadySent
-     * @return array{recipients: list<array<string,string>>, stats: array<string,int>}
-     */
-    public static function load(string $csvPath, array $suppressed = [], array $alreadySent = []): array
+    /** Addresses that complain or trap: sending to them hurts SMTP reputation. */
+    private const ROLES = ['abuse', 'postmaster', 'hostmaster', 'noc', 'security', 'mailer-daemon', 'noreply', 'no-reply', 'donotreply', 'do-not-reply', 'spam'];
+
+    public static function fromFile(string $path): array
     {
-        if (!is_file($csvPath)) {
-            throw new \RuntimeException("Recipient list not found: {$csvPath}");
+        $text = @file_get_contents($path);
+        if ($text === false) {
+            throw new \RuntimeException("Cannot read recipient list: {$path}");
         }
-        $fh = fopen($csvPath, 'rb');
-        $header = fgetcsv($fh, escape: '\\');
-        if ($header === false) {
-            throw new \RuntimeException('Recipient list is empty');
+        return self::parseText($text);
+    }
+
+    /**
+     * Accepts a CSV with a header row containing "email" (any other columns become {{placeholders}}),
+     * or plain lines: "email", "email,name", "name <email>", separated by comma, semicolon or tab.
+     *
+     * @return list<array<string,string>>
+     */
+    public static function parseText(string $text): array
+    {
+        $text = preg_replace('/^\xEF\xBB\xBF/', '', str_replace(["\r\n", "\r"], "\n", $text));
+        $lines = array_values(array_filter(explode("\n", $text), static fn ($l) => trim($l) !== ''));
+        if (!$lines) {
+            return [];
         }
-        $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header[0]);
-        $header = array_map(static fn ($h) => strtolower(trim((string) $h)), $header);
-        if (!in_array('email', $header, true)) {
-            throw new \RuntimeException('Recipient list must have an "email" column');
+        $counts = ['', ',' => substr_count($lines[0], ','), ';' => substr_count($lines[0], ';'), "\t" => substr_count($lines[0], "\t")];
+        unset($counts[0]);
+        arsort($counts);
+        $delim = (string) array_key_first($counts);
+        if ($counts[$delim] === 0) {
+            $delim = ',';
         }
 
-        $stats = ['rows' => 0, 'invalid' => 0, 'duplicate' => 0, 'suppressed' => 0, 'already_sent' => 0, 'queued' => 0];
-        $seen = [];
+        $first = array_map(static fn ($h) => strtolower(trim((string) $h)), str_getcsv($lines[0], $delim, '"', '\\'));
+        $first = array_map(static fn ($h) => in_array($h, ['e-mail', 'mail', 'email address', 'e-mail address'], true) ? 'email' : $h, $first);
         $rows = [];
-        while (($cols = fgetcsv($fh, escape: '\\')) !== false) {
-            if ($cols === [null]) {
+        if (in_array('email', $first, true) && !str_contains($lines[0], '@')) {
+            $header = array_map(static fn ($h) => preg_replace('/[^a-z0-9_]+/', '_', $h), $first);
+            foreach (array_slice($lines, 1) as $line) {
+                $cols = str_getcsv($line, $delim, '"', '\\');
+                $cols = array_pad(array_slice($cols, 0, count($header)), count($header), '');
+                $rows[] = array_combine($header, array_map(static fn ($v) => trim((string) $v), $cols));
+            }
+            return $rows;
+        }
+        foreach ($lines as $line) {
+            if (preg_match('/^\s*"?([^"<]*?)"?\s*<([^>]+@[^>]+)>/', $line, $m)) {
+                $rows[] = ['email' => trim($m[2]), 'name' => trim($m[1])];
                 continue;
             }
-            $stats['rows']++;
-            $cols = array_pad(array_slice($cols, 0, count($header)), count($header), '');
-            $row = array_combine($header, array_map(static fn ($v) => trim((string) $v), $cols));
-            $email = strtolower($row['email']);
-            $row['email'] = $email;
+            $email = '';
+            $name = '';
+            foreach (preg_split('/[,;\t]+/', $line) as $f) {
+                $f = trim($f, " \"'");
+                if ($email === '' && str_contains($f, '@')) {
+                    $email = $f;
+                } elseif ($name === '' && $f !== '') {
+                    $name = $f;
+                }
+            }
+            $rows[] = ['email' => $email, 'name' => $name];
+        }
+        return $rows;
+    }
 
+    /**
+     * Drops invalid, duplicate, suppressed and (optionally) role addresses; interleaves by domain.
+     *
+     * @param list<array<string,string>> $rows
+     * @param array<string,true> $suppressed
+     * @return array{recipients: list<array<string,string>>, stats: array<string,int>}
+     */
+    public static function clean(array $rows, array $suppressed = [], bool $skipRoles = true): array
+    {
+        $stats = ['rows' => count($rows), 'invalid' => 0, 'duplicate' => 0, 'suppressed' => 0, 'role' => 0, 'queued' => 0];
+        $seen = [];
+        $out = [];
+        foreach ($rows as $row) {
+            $email = strtolower(trim((string) ($row['email'] ?? '')));
+            $row['email'] = $email;
             if (!PHPMailer::validateAddress($email)) {
                 $stats['invalid']++;
             } elseif (isset($seen[$email])) {
                 $stats['duplicate']++;
             } elseif (isset($suppressed[$email])) {
                 $stats['suppressed']++;
-            } elseif (isset($alreadySent[$email])) {
-                $stats['already_sent']++;
+            } elseif ($skipRoles && in_array(strstr($email, '@', true), self::ROLES, true)) {
+                $stats['role']++;
             } else {
-                $seen[$email] = true;
-                $rows[] = $row;
-                continue;
+                $out[] = $row;
             }
             $seen[$email] = true;
         }
-        fclose($fh);
-
-        $rows = self::interleaveByDomain($rows);
-        $stats['queued'] = count($rows);
-
-        return ['recipients' => $rows, 'stats' => $stats];
+        $out = self::interleaveByDomain($out);
+        $stats['queued'] = count($out);
+        return ['recipients' => $out, 'stats' => $stats];
     }
 
     /** @return array<string,true> */
@@ -85,12 +126,16 @@ final class RecipientList
         return $set;
     }
 
+    public static function appendEmails(string $path, array $emails): void
+    {
+        if ($emails) {
+            file_put_contents($path, implode("\n", array_map('strtolower', $emails)) . "\n", FILE_APPEND | LOCK_EX);
+        }
+    }
+
     /**
      * Round-robin across recipient domains so no single provider (gmail, outlook...)
-     * gets a burst of consecutive connections, which triggers throttling.
-     *
-     * @param list<array<string,string>> $rows
-     * @return list<array<string,string>>
+     * gets a burst of consecutive messages, which triggers throttling.
      */
     private static function interleaveByDomain(array $rows): array
     {
