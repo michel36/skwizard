@@ -58,14 +58,15 @@ final class Worker
         $server = $this->job['settings']['smtps'][$c['smtp']] ?? ['label' => 'dry-run', 'host' => 'dry-run'];
         $groups = array_chunk($c['items'], max(1, (int) $s['bcc_per_email']));
 
+        $halted = fn (): bool => Control::stopped($this->dir) || Control::paused($this->dir);
         foreach ($groups as $g => $group) {
-            if (Control::stopped($this->dir) || Control::paused($this->dir)) {
+            $at = $c['start'] + $g * $c['interval'];
+            while (($wait = $at - microtime(true)) > 0 && !$halted()) {
+                usleep((int) (min($wait, 0.2) * 1_000_000));
+            }
+            if ($halted()) {
                 $res['requeue'] = array_merge($res['requeue'], ...array_slice($groups, $g));
                 break;
-            }
-            $at = $c['start'] + $g * $c['interval'];
-            while (($wait = $at - microtime(true)) > 0) {
-                usleep((int) (min($wait, 0.2) * 1_000_000));
             }
 
             $out = $this->deliver($c['smtp'], $server, $group);
