@@ -30,6 +30,9 @@ TXT);
 try {
     if (isset($opts['resume'])) {
         $dir = Job::dir($opts['resume']);
+        if (Job::isActive(Job::status($dir))) {
+            throw new \RuntimeException('This job is still running. Pause/continue it in the app instead.');
+        }
     } else {
         $s = Settings::load();
         if (isset($opts['threads'])) {
