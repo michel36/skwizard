@@ -1,0 +1,10 @@
+Hi {{first_name|there}},
+
+Thanks for being with us. Here is your latest update.
+
+Visit our site: https://example.com
+
+--
+You are receiving this because you subscribed at example.com.
+Example Inc., 123 Main Street, City, Country
+Unsubscribe: {{unsubscribe_url}}

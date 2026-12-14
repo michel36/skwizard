@@ -1,0 +1,16 @@
+{
+    "name": "michel36/skwizard",
+    "description": "SK-Wizard: fast concurrent SMTP mailer with deliverability best practices",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.1",
+        "ext-pcntl": "*",
+        "phpmailer/phpmailer": "^7.4.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "SkWizard\\": "src/"
+        }
+    }
+}
