@@ -105,6 +105,8 @@ final class WorkerPool
         $server = $servers[$id % count($servers)];
         $s = $this->cfg['sending'];
         $interval = $s['rate_per_worker'] > 0 ? 1.0 / $s['rate_per_worker'] : 0.0;
+        // Logs and previews contain recipient data: owner-only.
+        umask(0077);
         $log = fopen($this->logPath($id), 'ab');
         $preview = $this->dryRun ? self::previewPath($this->logDir, $this->campaign) : null;
 

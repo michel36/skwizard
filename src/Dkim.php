@@ -14,8 +14,13 @@ final class Dkim
             throw new \RuntimeException('openssl_pkey_new failed: ' . openssl_error_string());
         }
         openssl_pkey_export($key, $private);
-        if (file_put_contents($path, $private) === false) {
-            throw new \RuntimeException("Cannot write {$path}");
+        $umask = umask(0077);
+        try {
+            if (file_put_contents($path, $private) === false) {
+                throw new \RuntimeException("Cannot write {$path}");
+            }
+        } finally {
+            umask($umask);
         }
         chmod($path, 0600);
         return self::dnsValue($path);
