@@ -19,7 +19,7 @@ final class Classifier
     private const RATE_WORDS = '/rate|too many|throttl|limit|exceed|quota|slow down|try again later|deferred|too fast/i';
 
     /** Hard bounce: the mailbox or domain does not exist (5.1.x, 5.2.1), not policy rejections like 5.7.1 relay denied. */
-    private const MAILBOX_GONE = '/\b5\.1\.[0-9]{1,3}\b|\b5\.2\.1\b|user unknown|unknown user|no such user|no such (mailbox|recipient)|mailbox (unavailable|not found|does not exist)|does not exist|address rejected|invalid (recipient|mailbox|address)|recipient not found|account (disabled|has been disabled)/i';
+    private const MAILBOX_GONE = '/\b5\.1\.[0-9]{1,3}\b|\b5\.2\.1\b|(user|recipient|mailbox|address|account) unknown|unknown (user|recipient|mailbox|address|account)|no such user|no such (mailbox|recipient)|mailbox (unavailable|not found|does not exist)|does not exist|address rejected|invalid (recipient|mailbox|address)|recipient not found|account (disabled|has been disabled)/i';
 
     public static function classify(int $code, string $message, bool $recipientStage = false): string
     {
