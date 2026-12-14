@@ -47,6 +47,15 @@ final class WorkerPool
 
         if ($workers === 1 || !function_exists('pcntl_fork')) {
             $workerErrors = 0;
+            if (function_exists('pcntl_async_signals')) {
+                pcntl_async_signals(true);
+                $handler = function (): void {
+                    fwrite(STDERR, "\nStopping (finishing in-flight message)...\n");
+                    $this->stop = true;
+                };
+                pcntl_signal(SIGINT, $handler);
+                pcntl_signal(SIGTERM, $handler);
+            }
             foreach ($chunks as $w => $chunk) {
                 $workerErrors += $this->worker($w, $chunk) === 0 ? 0 : 1;
             }
