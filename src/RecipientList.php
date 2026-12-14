@@ -71,8 +71,12 @@ final class RecipientList
         if ($path === null || !is_file($path)) {
             return [];
         }
+        $lines = @file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if ($lines === false) {
+            throw new \RuntimeException("Cannot read {$path}");
+        }
         $set = [];
-        foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+        foreach ($lines as $line) {
             $line = strtolower(trim($line));
             if ($line !== '' && $line[0] !== '#') {
                 $set[$line] = true;
