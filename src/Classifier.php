@@ -21,6 +21,9 @@ final class Classifier
     /** Hard bounce: the mailbox or domain does not exist (5.1.x, 5.2.1), not policy rejections like 5.7.1 relay denied. */
     private const MAILBOX_GONE = '/\b5\.1\.[0-9]{1,3}\b|\b5\.2\.1\b|(user|recipient|mailbox|address|account) unknown|unknown (user|recipient|mailbox|address|account)|no such user|no such (mailbox|recipient)|mailbox (unavailable|not found|does not exist)|does not exist|address rejected|invalid (recipient|mailbox|address)|recipient not found|account (disabled|has been disabled)/i';
 
+    /** Policy (5.7.x) or sender-side problems: the recipient address itself may be fine. */
+    private const NOT_RECIPIENT = '/\b5\.7\.[0-9]{1,3}\b|sender|relay/i';
+
     public static function classify(int $code, string $message, bool $recipientStage = false): string
     {
         if (in_array($code, [530, 534, 535, 538, 454], true) || stripos($message, 'authenticate') !== false) {
@@ -36,7 +39,7 @@ final class Classifier
             return self::BLOCKED;
         }
         if ($code >= 500) {
-            return $recipientStage && preg_match(self::MAILBOX_GONE, $message) ? self::BOUNCE : self::FAILED;
+            return $recipientStage && preg_match(self::MAILBOX_GONE, $message) && !preg_match(self::NOT_RECIPIENT, $message) ? self::BOUNCE : self::FAILED;
         }
         return self::SOFT;
     }
