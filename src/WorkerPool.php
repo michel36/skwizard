@@ -26,7 +26,7 @@ final class WorkerPool
 
     /**
      * @param (callable(array{sent:int, failed:int}, int): void)|null $onProgress called ~10x/s in the parent
-     * @return array{sent:int, failed:int, elapsed:float}
+     * @return array{sent:int, failed:int, elapsed:float, worker_errors:int}
      */
     public function run(array $recipients, int $workers, ?callable $onProgress = null): array
     {
@@ -46,11 +46,12 @@ final class WorkerPool
         $counts = ['sent' => 0, 'failed' => 0];
 
         if ($workers === 1 || !function_exists('pcntl_fork')) {
+            $workerErrors = 0;
             foreach ($chunks as $w => $chunk) {
-                $this->worker($w, $chunk);
+                $workerErrors += $this->worker($w, $chunk) === 0 ? 0 : 1;
             }
             $this->collect($logFiles, $offsets, $counts);
-            return $counts + ['elapsed' => microtime(true) - $start];
+            return $counts + ['elapsed' => microtime(true) - $start, 'worker_errors' => $workerErrors];
         }
 
         $pids = [];
@@ -79,9 +80,13 @@ final class WorkerPool
         pcntl_signal(SIGINT, $forward);
         pcntl_signal(SIGTERM, $forward);
 
+        $workerErrors = 0;
         while ($pids) {
             while (($pid = pcntl_waitpid(-1, $status, WNOHANG)) > 0) {
                 unset($pids[$pid]);
+                if (!pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0) {
+                    $workerErrors++;
+                }
             }
             $this->collect($logFiles, $offsets, $counts);
             $this->progress($counts, $total, $start);
@@ -96,10 +101,20 @@ final class WorkerPool
         $this->progress($counts, $total, $start);
         fwrite(STDERR, "\n");
 
-        return $counts + ['elapsed' => microtime(true) - $start];
+        return $counts + ['elapsed' => microtime(true) - $start, 'worker_errors' => $workerErrors];
     }
 
     private function worker(int $id, array $rows): int
+    {
+        try {
+            return $this->work($id, $rows);
+        } catch (\Throwable $e) {
+            fwrite(STDERR, "\nWorker {$id} failed: {$e->getMessage()}\n");
+            return 1;
+        }
+    }
+
+    private function work(int $id, array $rows): int
     {
         $servers = array_values($this->cfg['smtp']);
         $server = $servers[$id % count($servers)];
@@ -108,6 +123,9 @@ final class WorkerPool
         // Logs and previews contain recipient data: owner-only.
         umask(0077);
         $log = fopen($this->logPath($id), 'ab');
+        if ($log === false) {
+            throw new \RuntimeException('Cannot open send log ' . $this->logPath($id));
+        }
         $preview = $this->dryRun ? self::previewPath($this->logDir, $this->campaign) : null;
 
         $sender = new SmtpSender($this->cfg, $server, $this->template, $this->campaign);
@@ -152,7 +170,7 @@ final class WorkerPool
                 }
             }
 
-            fwrite($log, json_encode([
+            $line = json_encode([
                 'ts' => date('c'),
                 'email' => $row['email'],
                 'status' => $error === null ? ($this->dryRun ? 'dry_run' : 'sent') : 'failed',
@@ -162,8 +180,11 @@ final class WorkerPool
                 'worker' => $id,
                 'server' => $server['host'],
                 'ms' => (int) ((microtime(true) - $t0) * 1000),
-            ], JSON_UNESCAPED_SLASHES) . "\n");
-            fflush($log);
+            ], JSON_UNESCAPED_SLASHES) . "\n";
+            // An unrecorded send would be repeated on resume, so stop instead.
+            if (fwrite($log, $line) !== strlen($line) || !fflush($log)) {
+                throw new \RuntimeException('Cannot write send log ' . $this->logPath($id) . ' (disk full?)');
+            }
         }
 
         $sender->reset();

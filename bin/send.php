@@ -126,6 +126,12 @@ try {
     $pool = new WorkerPool($cfg, $template, $campaign, $logDir, $dryRun);
     $r = $pool->run($recipients, (int) $s['workers'], $onProgress);
 
+    if ($r['worker_errors'] > 0) {
+        throw new \RuntimeException(sprintf(
+            '%d worker(s) failed after %d ok, %d failed (see errors above). Fix the cause and re-run to resume.',
+            $r['worker_errors'], $r['sent'], $r['failed']
+        ));
+    }
     $done = $r['sent'] + $r['failed'];
     $writeStatus([
         'state' => $done < count($recipients) ? 'stopped' : 'done',
