@@ -5,12 +5,14 @@
     "license": "MIT",
     "require": {
         "php": ">=8.1",
-        "ext-pcntl": "*",
         "phpmailer/phpmailer": "^7.4.1"
     },
     "autoload": {
         "psr-4": {
             "SkWizard\\": "src/"
         }
+    },
+    "suggest": {
+        "ext-pcntl": "Ctrl-C handling for bin/send.php on Linux/macOS"
     }
 }

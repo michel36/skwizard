@@ -103,7 +103,7 @@ try {
             }
             JsonFile::write($draftFile, $in);
             $c = RecipientList::clean(RecipientList::parseText((string) ($in['recipients'] ?? '')), RecipientList::loadEmailSet(Settings::suppressionFile()), $settings['sending']['skip_roles']);
-            $startAt = !empty($in['start_at']) ? strtotime((string) $in['start_at']) : null;
+            $startAt = !empty($in['start_ts']) ? (int) $in['start_ts'] : null;
             $dir = Job::create($settings, $msg, $c['recipients'], $c['stats'], $startAt ?: null, !empty($in['dry_run']));
             Launcher::detach([Launcher::php(), Paths::root() . '/bin/job.php', $dir], "{$dir}/coordinator.log");
             $reply(['job' => basename($dir), 'stats' => $c['stats']]);

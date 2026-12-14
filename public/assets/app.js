@@ -128,7 +128,9 @@ $('#btn-test-send').onclick = run(async () => {
 // ---- sending
 $('#btn-send').onclick = run(async () => {
   if (!S.settings.smtps.some(x => x.enabled)) throw new Error('Add an SMTP server first (SMTP Servers tab).');
-  const r = await api('start', draft());
+  const d = draft();
+  if (d.start_at) { d.start_ts = Math.floor(new Date(d.start_at).getTime() / 1000); if (d.start_ts < Date.now() / 1000) throw new Error('Start time is in the past'); }
+  const r = await api('start', d);
   toast(`Sending to ${r.stats.queued} recipients`);
   watch(r.job);
 });
@@ -200,6 +202,8 @@ $('#btn-dns').onclick = run(async () => {
 run(async () => {
   const st = await api('state');
   S.settings = st.settings; S.draft = st.draft || {};
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (tz && S.settings.timezone !== tz) { S.settings.timezone = tz; S.settings = (await api('save_settings', S.settings)).settings; }
   fillSettings();
   $$('[data-draft]').forEach(el => el.value = S.draft[el.dataset.draft] ?? '');
   if ($('#recipients').value) analyze();

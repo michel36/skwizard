@@ -9,3 +9,5 @@
 /lists/*
 !/lists/sample.csv
 !/lists/suppression.example.txt
+/build/
+/dist/

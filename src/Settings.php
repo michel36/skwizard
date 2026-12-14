@@ -29,6 +29,7 @@ final class Settings
             ],
             'unsubscribe' => ['url' => '', 'mailto' => ''],
             'dkim' => ['enabled' => false, 'domain' => '', 'selector' => 'skw', 'private_key' => ''],
+            'timezone' => '',
             'token' => '',
             'app_key' => '',
         ];
@@ -57,6 +58,9 @@ final class Settings
             $s['token'] = $s['token'] ?: bin2hex(random_bytes(16));
             $s['app_key'] = $s['app_key'] ?: bin2hex(random_bytes(32));
             self::save($s);
+        }
+        if ($s['timezone'] !== '' && in_array($s['timezone'], \DateTimeZone::listIdentifiers(), true)) {
+            date_default_timezone_set($s['timezone']);
         }
         return $s;
     }
